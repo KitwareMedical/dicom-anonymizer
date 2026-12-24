@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 import pydicom
+from pydicom.multival import MultiValue
 
 from dicomanonymizer.dicomfields_selector import dicom_anonymization_database_selector
 from dicomanonymizer.format_tag import tag_to_hex_strings
@@ -39,8 +40,17 @@ def regexp(options: list | dict):
             find, replace = options
 
         element = dataset.get(tag)
-        if element is not None:
-            element.value = re.sub(find, replace, str(element.value))
+        if element is None:
+            return
+
+        if isinstance(element.value, MultiValue):
+            # Apply the regexp to each value: str() of the whole list would be
+            # written as "['first', 'second']"
+            element.value = [re.sub(find, replace, str(v)) for v in element.value]
+        else:
+            # An empty value can be None, which must not be written as "None"
+            value = "" if element.value is None else str(element.value)
+            element.value = re.sub(find, replace, value)
 
     return apply_regexp
 
@@ -90,8 +100,6 @@ def replace_element_UID(element):
     The replaced value is kept in a dictionary link to the initial element.value in order to automatically
     apply the same replaced value if we have an other UID with the same value
     """
-    from pydicom.multival import MultiValue
-
     if isinstance(element.value, MultiValue):
         # Example of multi-value UID situation: IrradiationEventUID, (0008,3010)
         for k, v in enumerate(element.value):
