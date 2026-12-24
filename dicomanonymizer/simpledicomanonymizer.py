@@ -433,14 +433,14 @@ def get_private_tag(dataset, tag):
 
     :param dataset: Dicom dataset
     :param tag: Tag from which we want to extract private information
-    :return dictionary with creator of the tag and tag element (which contains element + offset)
+    :return dictionary with creator of the tag and tag element (which contains element + offset).
+        The creator is None if the dataset does not contain it.
     """
     element = dataset.get(tag)
 
-    element_value = element.value
     tag_group = element.tag.group
     # The element is a private creator
-    if element_value in dataset.private_creators(tag_group):
+    if element.tag.is_private_creator:
         creator = {"tagGroup": tag_group, "creatorName": element.value}
         private_element = None
     # The element is a private element with an associated private creator
@@ -450,7 +450,11 @@ def get_private_tag(dataset, tag):
         create_tag_element = element.tag.element >> 8
         create_tag = pydicom.tag.Tag(tag_group, create_tag_element)
         create_dataset = dataset.get(create_tag)
-        creator = {"tagGroup": tag_group, "creatorName": create_dataset.value}
+        creator = (
+            {"tagGroup": tag_group, "creatorName": create_dataset.value}
+            if create_dataset
+            else None
+        )
         # Define which offset should be applied to the creator to find
         # this element
         # 0x0010 << 8 will give 0x1000
@@ -552,6 +556,12 @@ def anonymize_dataset(
         for privateTag in private_tags:
             creator = privateTag["creator"]
             element = privateTag["element"]
+            if creator is None:
+                print(
+                    "Cannot keep private tag without a private creator: ",
+                    element["element"].tag,
+                )
+                continue
             block = dataset.private_block(
                 creator["tagGroup"], creator["creatorName"], create=True
             )
