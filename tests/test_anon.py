@@ -178,6 +178,33 @@ def test_private_tags_can_be_kept(dataset_with_private_fields):
     assert (0x2001, 0x0011) not in dataset_with_private_fields
 
 
+def test_private_tag_with_same_value_as_creator_can_be_kept():
+    dataset = pydicom.Dataset()
+    dataset.add_new((0x2001, 0x0010), "LO", "Tag creator")
+    dataset.add_new((0x2001, 0x1001), "LO", "Tag creator")
+
+    anonymize_dataset(dataset, extra_anonymization_rules={(0x2001, 0x1001): keep})
+
+    assert dataset[0x2001, 0x0010].value == "Tag creator"
+    assert dataset[0x2001, 0x1001].value == "Tag creator"
+
+
+def test_private_tag_without_creator():
+    dataset = pydicom.Dataset()
+    dataset.PatientName = "Test"
+    dataset.add_new((0x2001, 0x1001), "LO", "value")
+    rules = {(0x2001, 0x1001): keep}
+
+    anonymize_dataset(
+        dataset, extra_anonymization_rules=rules, delete_private_tags=False
+    )
+    assert dataset[0x2001, 0x1001].value == "value"
+
+    anonymize_dataset(dataset, extra_anonymization_rules=rules)
+    assert (0x2001, 0x1001) not in dataset
+    assert dataset.PatientName == ""
+
+
 def test_private_tags_can_be_kept_with_range(dataset_with_private_fields):
     anonymize_dataset(
         dataset_with_private_fields,
